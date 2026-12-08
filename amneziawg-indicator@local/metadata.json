@@ -1,0 +1,9 @@
+{
+  "uuid": "amneziawg-indicator@local",
+  "name": "AmneziaWG Indicator",
+  "description": "Manage AmneziaWG profiles through awg-quick from the GNOME panel",
+  "version": 1,
+  "version-name": "1.0.0",
+  "settings-schema": "org.gnome.shell.extensions.amneziawg-indicator",
+  "shell-version": ["51"]
+}

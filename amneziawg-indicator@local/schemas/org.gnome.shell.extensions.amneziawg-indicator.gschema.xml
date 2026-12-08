@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.amneziawg-indicator" path="/org/gnome/shell/extensions/amneziawg-indicator/">
+    <key name="language" type="s">
+      <default>'ru'</default>
+      <summary>Interface language</summary>
+      <description>Language used by the extension interface.</description>
+      <choices>
+        <choice value="ru"/>
+        <choice value="en"/>
+      </choices>
+    </key>
+  </schema>
+</schemalist>

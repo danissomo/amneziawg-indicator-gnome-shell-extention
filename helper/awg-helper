@@ -1,0 +1,76 @@
+#!/usr/bin/bash
+set -euo pipefail
+
+CONFIG_DIR="/etc/amnezia/amneziawg"
+AWG_QUICK="/usr/bin/awg-quick"
+AWG="/usr/bin/awg"
+
+fail() {
+    printf 'ERROR: %s\n' "$*" >&2
+    exit 1
+}
+
+valid_profile() {
+    [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] &&
+        [[ "$1" != "." && "$1" != ".." ]]
+}
+
+config_path() {
+    local profile="${1:-}"
+    valid_profile "$profile" || fail "Invalid profile name"
+    local path="${CONFIG_DIR}/${profile}.conf"
+    [[ -f "$path" && ! -L "$path" ]] || fail "Configuration not found: ${profile}.conf"
+    printf '%s\n' "$path"
+}
+
+command -v flock >/dev/null 2>&1 || fail "Required command not found: flock"
+exec 9>/run/amneziawg-indicator.lock
+flock -x 9 || fail "Could not lock AmneziaWG operations"
+
+case "${1:-}" in
+    snapshot)
+        [[ -d "$CONFIG_DIR" ]] || fail "Configuration directory does not exist: $CONFIG_DIR"
+        while IFS= read -r -d '' file; do
+            name="${file##*/}"
+            name="${name%.conf}"
+            if valid_profile "$name"; then
+                printf 'PROFILE\t%s\n' "$name"
+            fi
+        done < <(find "$CONFIG_DIR" -maxdepth 1 -type f -name '*.conf' -print0 | sort -z)
+
+        [[ -x "$AWG" ]] || fail "AmneziaWG command not found: $AWG"
+        active="$("$AWG" show interfaces)" || fail "Could not read active AmneziaWG interfaces"
+        for iface in $active; do
+            valid_profile "$iface" || fail "Invalid active interface name: $iface"
+            printf 'ACTIVE\t%s\n' "$iface"
+        done
+        ;;
+    up)
+        [[ $# -eq 2 ]] || fail "Usage: awg-helper up PROFILE"
+        path="$(config_path "$2")"
+        [[ -x "$AWG" ]] || fail "AmneziaWG command not found: $AWG"
+        active="$("$AWG" show interfaces)" || fail "Could not read active AmneziaWG interfaces"
+        requested_active=false
+        for iface in $active; do
+            valid_profile "$iface" || fail "Invalid active interface name: $iface"
+            if [[ "$iface" == "$2" ]]; then
+                requested_active=true
+                continue
+            fi
+            other_path="$(config_path "$iface")"
+            "$AWG_QUICK" down "$other_path" || fail "Could not stop active interface: $iface"
+        done
+        if [[ "$requested_active" == true ]]; then
+            exit 0
+        fi
+        exec "$AWG_QUICK" up "$path"
+        ;;
+    down)
+        [[ $# -eq 2 ]] || fail "Usage: awg-helper down PROFILE"
+        path="$(config_path "$2")"
+        exec "$AWG_QUICK" down "$path"
+        ;;
+    *)
+        fail "Usage: awg-helper {snapshot|up PROFILE|down PROFILE}"
+        ;;
+esac
